@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>متتبع البلوتوث</title>
+<style>
+:root{--bg:#020a05;--card:#1e293b;--tx:#e2e8f0;--mut:#94a3b8;--ok:#22c55e;--no:#ef4444;--warn:#f59e0b;--pri:#3b82f6}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,"Segoe UI",Tahoma,sans-serif;background:var(--bg);color:var(--tx);padding:env(safe-area-inset-top) 12px 24px}
+h1{font-size:20px;margin:16px 0 4px}
+.sub{color:var(--mut);font-size:13px;margin-bottom:12px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+button{flex:1;min-width:110px;padding:12px;border:0;border-radius:10px;background:var(--pri);color:#fff;font-size:15px;font-family:inherit}
+button.sec{background:#334155}
+button.stop{background:var(--no)}
+.stats{display:flex;gap:8px;margin:8px 0}
+.stat{flex:1;background:var(--card);border-radius:10px;padding:8px;text-align:center;font-size:12px;color:var(--mut)}
+.stat b{display:block;font-size:20px;color:var(--tx)}
+.dev{background:var(--card);border-radius:12px;padding:12px;margin:8px 0}
+.dev h3{margin:0 0 6px;font-size:16px}
+.row{display:flex;justify-content:space-between;font-size:13px;margin:3px 0;color:var(--mut)}
+.tag{padding:2px 8px;border-radius:99px;font-size:12px;color:#fff}
+.ok{background:var(--ok)}.no{background:var(--no)}.warn{background:var(--warn)}.gray{background:#64748b}
+.note{font-size:12px;color:var(--mut);background:var(--card);border-radius:10px;padding:10px;margin-top:14px;line-height:1.7}
+input{width:100%;padding:10px;border-radius:10px;border:0;background:var(--card);color:var(--tx);font-family:inherit;margin:6px 0}
+
+#bg{position:fixed;inset:0;width:100%;height:100%;z-index:0}
+.wrap{position:relative;z-index:1}
+.hero{display:flex;flex-direction:column;align-items:center;gap:6px;margin:14px 0 6px}
+.hero svg{width:64px;filter:drop-shadow(0 0 10px #ff1a1a);animation:pulse 1.2s ease-in-out infinite}
+.hero .t{font-weight:800;font-size:18px;color:#fff;text-shadow:0 0 10px #00ff66}
+.hero .t span{color:#ff3b3b}
+@keyframes pulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.08);opacity:.75}}
+.dev,.stat,.note,input{background:rgba(15,30,22,.82)!important;border:1px solid rgba(0,255,110,.25)}
+</style>
+</head>
+<body>
+<canvas id="bg"></canvas>
+<div class="wrap">
+<div class="hero">
+  <svg viewBox="0 0 100 90"><path d="M50 6 L95 84 H5 Z" fill="#e00000" stroke="#ff5a5a" stroke-width="4" stroke-linejoin="round"/><rect x="46" y="32" width="8" height="30" rx="4" fill="#fff"/><circle cx="50" cy="71" r="5" fill="#fff"/></svg>
+  <div class="t"><span>تحذير</span> · الاستخبارات العامة</div>
+</div>
+<h1>متتبع البلوتوث</h1>
+<div class="sub" id="mode">...</div>
+
+<div class="bar">
+  <button id="btnScan">ابدأ المسح</button>
+  <button id="btnPaired" class="sec">أجهزة هاتفي</button>
+</div>
+<div class="bar">
+  <button id="btnExport" class="sec">تصدير السجل</button>
+  <button id="btnClear" class="sec">مسح القائمة</button>
+</div>
+<input id="filter" placeholder="بحث باسم الجهاز...">
+
+<div class="dev" id="watchBox">
+  <h3>مراقبة سماعتي</h3>
+  <select id="hsSel" style="width:100%;padding:10px;border-radius:10px;border:0;background:#0f1e16;color:#e2e8f0;font-family:inherit;margin:6px 0"><option value="">اختر سماعتك...</option></select>
+  <button id="btnWatch" style="width:100%">ابدأ المراقبة</button>
+  <div class="row"><span>الحالة الآن</span><span id="hsState" class="tag gray">—</span></div>
+  <div id="hsLog" style="font-size:13px;color:#94a3b8;line-height:1.9;margin-top:6px"></div>
+  <div class="sub" style="margin-top:6px">لا يستطيع التطبيق معرفة اسم الجهاز الذي اتصل بالسماعة، لكنه يسجّل متى انقطعت عن هاتفك أو اختفت.</div>
+</div>
+<div class="stats">
+  <div class="stat"><b id="sAll">0</b>الكل</div>
+  <div class="stat"><b id="sSeen">0</b>ظاهر</div>
+  <div class="stat"><b id="sPaired">0</b>مقترن بهاتفك</div>
+</div>
+
+<div id="devices"></div>
+
+<div class="note">
+  • "مقترن / غير مقترن" تعني: هل الجهاز مقترن <b>بهاتفك أنت</b>. لا يمكن لأي تطبيق معرفة ما يقترن به هاتف الطالب.<br>
+  • "اختفى" تعني أن الجهاز لم يُرَ منذ 15 ثانية (قد يكون اتصل بجهاز آخر أو ابتعد أو أُغلق).<br>
+  • الاسم هو اسم الجهاز وليس اسم الطالب. أخبر الطلاب أنك تسجل الأجهزة القريبة.
+</div>
+
+<script>
+(function(){
+  const GONE_MS = 15000;
+  const $ = id => document.getElementById(id);
+  const BLE = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.BluetoothLe;
+  const native = !!BLE;
+  const store = {};          // id -> {id,name,rssi,first,last,paired,connected}
+  let scanning = false, inited = false, bonded = {}, connectedMap = {};
+
+  $('mode').textContent = native
+    ? 'وضع التطبيق (مسح كامل)'
+    : (navigator.bluetooth ? 'وضع المتصفح (محدود: اختيار الجهاز يدويًا)' : 'هذا المتصفح لا يدعم البلوتوث');
+
+  const fmt = t => new Date(t).toLocaleTimeString('ar-EG');
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+  async function init(){
+    if(inited || !native) return;
+    await BLE.initialize({ androidNeverForLocation: true });
+    inited = true;
+  }
+
+  async function refreshBonded(){
+    if(!native) return;
+    try{
+      const b = await BLE.getBondedDevices();
+      bonded = {}; (b.devices||[]).forEach(d => bonded[d.deviceId] = d.name || 'بدون اسم');
+    }catch(e){ /* غير مدعوم */ }
+    try{
+      const c = await BLE.getConnectedDevices([]);
+      connectedMap = {}; (c.devices||[]).forEach(d => connectedMap[d.deviceId] = d.name || 'بدون اسم');
+    }catch(e){}
+  }
+
+  function upsert(id, name, rssi){
+    const now = Date.now();
+    const d = store[id] || (store[id] = {id, first: now});
+    if(name) d.name = name;
+    if(rssi !== undefined) d.rssi = rssi;
+    d.last = now;
+  }
+
+  async function startScan(){
+    if(native){
+      try{
+        await init();
+        await refreshBonded();
+        scanning = true; $('btnScan').textContent = 'إيقاف المسح'; $('btnScan').className = 'stop';
+        await BLE.requestLEScan({ allowDuplicates: true }, r => {
+          upsert(r.device.deviceId, r.localName || r.device.name, r.rssi);
+        });
+      }catch(e){ alert('تعذر بدء المسح: ' + (e.message || e)); stopScan(); }
+    }else if(navigator.bluetooth){
+      try{
+        const dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true });
+        upsert(dev.id, dev.name);
+        dev.addEventListener('gattserverdisconnected', () => render());
+      }catch(e){ if(e.name !== 'NotFoundError') alert('تعذر: ' + e.message); }
+    }else{
+      alert('البلوتوث غير مدعوم هنا. استخدم تطبيق أندرويد.');
+    }
+    render();
+  }
+
+  async function stopScan(){
+    scanning = false; $('btnScan').textContent = 'ابدأ المسح'; $('btnScan').className = '';
+    try{ if(native) await BLE.stopLEScan(); }catch(e){}
+  }
+
+  async function showPaired(){
+    if(native){
+      try{
+        await init(); await refreshBonded();
+        Object.keys(bonded).forEach(id => upsert(id, bonded[id]));
+      }catch(e){ alert('تعذر: ' + (e.message || e)); }
+    }else if(navigator.bluetooth && navigator.bluetooth.getDevices){
+      try{ (await navigator.bluetooth.getDevices()).forEach(d => upsert(d.id, d.name)); }catch(e){}
+    }
+    render();
+  }
+
+  function status(d){
+    const now = Date.now();
+    const seen = d.last && (now - d.last) < GONE_MS;
+    return {seen, paired: !!bonded[d.id], connected: !!connectedMap[d.id]};
+  }
+
+  function render(){
+    const q = $('filter').value.trim().toLowerCase();
+    const list = Object.values(store).sort((a,b) => (b.last||0) - (a.last||0));
+    let seenN = 0, pairedN = 0, html = '';
+    list.forEach(d => {
+      const s = status(d);
+      if(s.seen) seenN++;
+      if(s.paired) pairedN++;
+      if(q && !(d.name||'').toLowerCase().includes(q)) return;
+      html += `<div class="dev">
+        <h3>${esc(d.name || 'جهاز بدون اسم')}</h3>
+        <div class="row"><span>الاقتران بهاتفك</span><span class="tag ${s.connected?'ok':s.paired?'ok':'no'}">${s.connected?'متصل':s.paired?'مقترن':'غير مقترن'}</span></div>
+        <div class="row"><span>الحالة</span><span class="tag ${s.seen?'ok':'gray'}">${s.seen?'ظاهر':'اختفى'}</span></div>
+        <div class="row"><span>قوة الإشارة</span><span>${d.rssi !== undefined ? d.rssi + ' dBm' : '—'}</span></div>
+        <div class="row"><span>أول ظهور</span><span>${fmt(d.first)}</span></div>
+        <div class="row"><span>آخر ظهور</span><span>${d.last ? fmt(d.last) : '—'}</span></div>
+      </div>`;
+    });
+    $('devices').innerHTML = html || '<div class="sub" style="text-align:center;margin-top:30px">لا توجد أجهزة بعد. اضغط "ابدأ المسح".</div>';
+    $('sAll').textContent = list.length; $('sSeen').textContent = seenN; $('sPaired').textContent = pairedN;
+  }
+
+  function exportLog(){
+    const rows = [['الاسم','المعرف','الاقتران بهاتفك','قوة الإشارة','أول ظهور','آخر ظهور']];
+    Object.values(store).forEach(d => {
+      const s = status(d);
+      rows.push([d.name||'', d.id, s.connected?'متصل':s.paired?'مقترن':'غير مقترن', d.rssi ?? '', fmt(d.first), d.last ? fmt(d.last) : '']);
+    });
+    const csv = '\ufeff' + rows.map(r => r.map(c => '"' + String(c).replace(/"/g,'""') + '"').join(',')).join('\n');
+    try{
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csv], {type:'text/csv;charset=utf-8'}));
+      a.download = 'bluetooth-log-' + new Date().toISOString().slice(0,16).replace(/[:T]/g,'-') + '.csv';
+      document.body.appendChild(a); a.click(); a.remove();
+    }catch(e){}
+    if(navigator.clipboard) navigator.clipboard.writeText(csv).then(() => alert('تم نسخ السجل أيضًا إلى الحافظة')).catch(()=>{});
+  }
+
+
+  // ===== مراقبة السماعة =====
+  let watching=false, watchTimer=null, lastState=null, hsLog=[];
+  const sel=$('hsSel');
+  function fillSel(){
+    const cur=sel.value, ids=new Set();
+    const all=Object.assign({}, ...[Object.fromEntries(Object.keys(bonded).map(k=>[k,bonded[k]]))]);
+    Object.values(store).forEach(d=>{ if(!all[d.id]) all[d.id]=d.name||'جهاز بدون اسم'; });
+    const html='<option value="">اختر سماعتك...</option>'+Object.keys(all).map(id=>`<option value="${esc(id)}">${esc(all[id])}${bonded[id]?' (مقترن)':''}</option>`).join('');
+    if(sel.dataset.sig!==html){ sel.innerHTML=html; sel.dataset.sig=html; sel.value=cur; }
+  }
+  setInterval(fillSel,3000);
+  $('btnPaired').addEventListener('click',()=>setTimeout(fillSel,800));
+  $('btnScan').addEventListener('click',()=>setTimeout(fillSel,3000));
+
+  function hsStateNow(id){
+    if(connectedMap[id]) return ['متصلة بهاتفك','ok','c'];
+    const d=store[id];
+    if(d && d.last && Date.now()-d.last<GONE_MS) return ['ظاهرة (غير متصلة بأحد)','warn','v'];
+    return ['غير ظاهرة: غالبًا متصلة بجهاز آخر أو مغلقة','no','g'];
+  }
+  async function tick(){
+    const id=sel.value; if(!id) return;
+    await refreshBonded();
+    const [txt,cls,key]=hsStateNow(id);
+    $('hsState').textContent=txt; $('hsState').className='tag '+cls;
+    if(lastState!==null && key!==lastState){
+      hsLog.unshift(fmt(Date.now())+' — '+txt);
+      hsLog=hsLog.slice(0,30);
+      $('hsLog').innerHTML=hsLog.map(esc).join('<br>');
+      if(navigator.vibrate) navigator.vibrate(300);
+    }
+    lastState=key;
+  }
+  $('btnWatch').onclick=async()=>{
+    if(watching){ clearInterval(watchTimer); watching=false; $('btnWatch').textContent='ابدأ المراقبة'; return; }
+    if(!sel.value){ alert('اختر السماعة أولًا'); return; }
+    if(native && !scanning) await startScan();
+    watching=true; lastState=null; hsLog=[]; $('hsLog').innerHTML='';
+    $('btnWatch').textContent='إيقاف المراقبة';
+    tick(); watchTimer=setInterval(tick,3000);
+  };
+  $('btnScan').onclick = () => scanning ? (stopScan(), render()) : startScan();
+  $('btnPaired').onclick = showPaired;
+  $('btnExport').onclick = exportLog;
+  $('btnClear').onclick = () => { Object.keys(store).forEach(k => delete store[k]); render(); };
+  $('filter').oninput = render;
+  setInterval(render, 2000);
+  setInterval(() => { if(scanning) refreshBonded(); }, 10000);
+  render();
+})();
+</script>
+</div>
+<script>
+(function(){
+const cv=document.getElementById('bg'),ctx=cv.getContext('2d');let W,H,cs=[];
+function rs(){const r=devicePixelRatio||1;W=cv.width=innerWidth*r;H=cv.height=innerHeight*r;
+cs=Array.from({length:45},()=>({x:Math.random()*W,y:Math.random()*H,r:(8+Math.random()*60)*r,vx:(Math.random()-.5)*.8*r,vy:(Math.random()-.5)*.8*r,p:Math.random()*6.28,s:.01+Math.random()*.02,a:.15+Math.random()*.5}));}
+addEventListener('resize',rs);rs();
+function f(){ctx.fillStyle='rgba(2,10,5,.22)';ctx.fillRect(0,0,W,H);
+for(const c of cs){c.x+=c.vx;c.y+=c.vy;c.p+=c.s;
+if(c.x<-c.r)c.x=W+c.r;if(c.x>W+c.r)c.x=-c.r;if(c.y<-c.r)c.y=H+c.r;if(c.y>H+c.r)c.y=-c.r;
+const k=.6+.4*Math.sin(c.p),d=c.r*(.85+.15*k);
+const g=ctx.createRadialGradient(c.x,c.y,d*.2,c.x,c.y,d);g.addColorStop(0,`rgba(0,255,100,${.12*c.a*k})`);g.addColorStop(1,'rgba(0,255,100,0)');
+ctx.fillStyle=g;ctx.beginPath();ctx.arc(c.x,c.y,d,0,6.28);ctx.fill();
+ctx.strokeStyle=`rgba(0,255,110,${.55*c.a*k})`;ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(c.x,c.y,d,0,6.28);ctx.stroke();}
+requestAnimationFrame(f);}f();
+})();
+</script>
+</body>
+</html>
